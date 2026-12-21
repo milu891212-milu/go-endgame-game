@@ -144,7 +144,14 @@ details.danger-zone summary { cursor: pointer; color: var(--ink2); }
 
 <script>
 // ===== 設定：Firebase「專案設定」→「你的應用程式」的 firebaseConfig 整段貼在這 =====
-const FB_CONFIG = null;
+const FB_CONFIG = {
+  apiKey: "AIzaSyC9LKflt4y1-gKAl5QJ8hJci1vwL1b36nE",
+  authDomain: "go-endgame-stats.firebaseapp.com",
+  projectId: "go-endgame-stats",
+  storageBucket: "go-endgame-stats.firebasestorage.app",
+  messagingSenderId: "246297102825",
+  appId: "1:246297102825:web:8f6ed9f29a33084485e378"
+};
 
 const DIFFS = [['beginner', '入門'], ['normal', '普通'], ['hard', '高段'], ['expert', '職業']];
 const DNAME = Object.fromEntries(DIFFS);
