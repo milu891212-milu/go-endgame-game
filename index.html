@@ -12,8 +12,14 @@
 <style>
 html, body { height: 100%; margin: 0; padding: 0; background: #fff5f7; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
 #app { height: 100%; width: 100%; display: flex; flex-direction: column; overflow: hidden; }
+@supports (height: 100dvh) { html, body, #app { height: 100dvh; } }
+button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .home-container { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px 20px 100px 20px; text-align: center; position: relative; overflow-y: auto; }
 .logo { position: absolute; top: 15px; left: 15px; width: 80px; height: 80px; border-radius: 8px; object-fit: contain; }
+@media (max-width: 767px) {
+  .logo { position: static; width: 64px; height: 64px; margin-bottom: 12px; }
+  .home-container { padding-bottom: 50px; justify-content: safe center; }
+}
 .home-title { font-size: 2rem; font-weight: 700; color: #333; margin-bottom: 10px; text-shadow: 0 2px 10px rgba(0,0,0,0.1); letter-spacing: 1px; }
 .home-subtitle { font-size: 0.95rem; color: #666; margin-bottom: 35px; line-height: 1.6; white-space: pre-line; }
 .difficulty-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; width: 100%; max-width: 600px; margin-bottom: 30px; }
@@ -35,35 +41,37 @@ html, body { height: 100%; margin: 0; padding: 0; background: #fff5f7; font-fami
 .difficulty-btn.hard { color: #2196f3; }
 .difficulty-btn.expert { color: #e91e63; }
 .game-container { flex: 1; display: flex; flex-direction: column; padding: 10px; overflow: hidden; }
-.game-header { display: flex; flex-direction: column; gap: 8px; justify-content: space-between; margin-bottom: 8px; padding: 0 5px; flex-shrink: 0; }
+.game-header { display: flex; flex-direction: row; align-items: center; gap: 8px; justify-content: space-between; margin-bottom: 8px; padding: 0 5px; flex-shrink: 0; }
 .game-title { font-size: 0.95rem; font-weight: 700; color: #333; }
-.game-stats { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.stat-item { background: rgba(255,255,255,0.1); padding: 6px 10px; border-radius: 6px; color: #666; font-size: 0.7rem; }
+.game-stats { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+.stat-item { background: rgba(255,255,255,0.1); padding: 6px 4px; white-space: nowrap; border-radius: 6px; color: #666; font-size: 0.7rem; }
 .stat-value { color: #d4a574; font-weight: 700; font-size: 0.9rem; }
 .restart-btn { padding: 6px 10px; background: #d4a574; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; transition: all 0.3s ease; font-size: 0.7rem; white-space: nowrap; }
 .restart-btn:hover { background: #c9956f; transform: scale(1.05); }
 @media (min-width: 768px) {
-  .game-container { padding: 15px 280px; }
-  .game-header { flex-direction: row; gap: 0; }
+  .game-container { padding: 15px max(20px, calc(50% - 360px)); }
   .game-title { font-size: 1.1rem; }
   .stat-item { padding: 8px 12px; font-size: 0.75rem; }
   .stat-value { font-size: 0.95rem; }
   .restart-btn { padding: 8px 12px; font-size: 0.75rem; }
 }
-.progress-bar { width: 100%; height: 6px; background: rgba(0,0,0,0.1); border-radius: 4px; margin-bottom: 12px; overflow: hidden; flex-shrink: 0; }
+.progress-bar { width: 100%; height: 6px; background: rgba(0,0,0,0.1); border-radius: 4px; margin-bottom: 10px; overflow: hidden; flex-shrink: 0; }
 .progress-fill { height: 100%; background: linear-gradient(90deg, #d4a574, #c9956f); border-radius: 4px; transition: width 0.3s ease; }
 .question-area { background: rgba(255,255,255,0.5); border: 1px solid rgba(255,105,180,0.2); border-radius: 8px; padding: 10px; flex: 1; display: flex; flex-direction: column; justify-content: flex-start; align-items: center; text-align: center; overflow-y: auto; }
 .question-number { font-size: 0.75rem; color: #666; margin-bottom: 6px; flex-shrink: 0; }
 .question-id { margin-left: 10px; padding: 2px 8px; border-radius: 10px; background: rgba(212,165,116,0.18); color: #a0703f; font-weight: 700; letter-spacing: 0.5px; }
 .question-text { font-size: 0.95rem; color: #333; font-weight: 600; margin-bottom: 8px; flex-shrink: 0; }
-.question-image { width: 100%; max-width: 280px; height: auto; border-radius: 6px; margin-bottom: 10px; object-fit: cover; flex-shrink: 0; background: #f0f0f0; min-height: 80px; }
+.img-wrapper { display: flex; justify-content: center; }
+.question-image { display: block; width: min(100%, 340px, max(200px, calc(100vh - 430px))); max-width: 100%; height: auto; aspect-ratio: 1 / 1; border-radius: 6px; flex-shrink: 0; background: #f0f0f0; }
+@supports (height: 100dvh) { .question-image { width: min(100%, 340px, max(200px, calc(100dvh - 430px))); } }
 .options-area { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 8px; width: 100%; flex-shrink: 0; }
 .option-btn { padding: 10px 12px; background: rgba(255,255,255,0.6); border: 2px solid rgba(255,105,180,0.2); border-radius: 6px; color: #333; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: all 0.3s ease; text-align: left; width: 100%; }
 @media (min-width: 768px) {
   .question-area { border-radius: 12px; padding: 15px 20px; }
   .question-number { font-size: 0.8rem; margin-bottom: 10px; }
   .question-text { font-size: 1.1rem; margin-bottom: 10px; }
-  .question-image { max-width: 340px; border-radius: 8px; margin-bottom: 12px; }
+  .question-image { border-radius: 8px; width: min(100%, 340px, max(220px, calc(100vh - 515px))); }
+  @supports (height: 100dvh) { .question-image { width: min(100%, 340px, max(220px, calc(100dvh - 515px))); } }
   .options-area { gap: 12px; }
   .option-btn { padding: 14px 18px; border-radius: 8px; font-size: 1.15rem; }
 }
@@ -72,11 +80,11 @@ html, body { height: 100%; margin: 0; padding: 0; background: #fff5f7; font-fami
 .option-btn.correct { background: #7cb342; border-color: #7cb342; color: white; }
 .option-btn.incorrect { background: #f44336; border-color: #f44336; color: white; }
 .option-btn:disabled { cursor: not-allowed; }
-.feedback { padding: 15px; border-radius: 8px; margin-bottom: 20px; font-weight: 600; text-align: center; min-height: 50px; display: flex; align-items: center; justify-content: center; }
+.feedback { width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 8px; margin: 2px 0 8px; font-weight: 600; font-size: 0.95rem; text-align: center; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .feedback.correct { background: rgba(124,179,66,0.2); color: #7cb342; border: 1px solid #7cb342; }
 .feedback.incorrect { background: rgba(244,67,54,0.2); color: #f44336; border: 1px solid #f44336; }
-.nav-buttons { display: flex; gap: 15px; margin-top: 20px; }
-.nav-btn { flex: 1; padding: 15px; background: #d4a574; color: white; border: none; border-radius: 12px; font-weight: 600; cursor: pointer; transition: all 0.3s ease; font-size: 1rem; }
+.nav-buttons { display: flex; gap: 15px; width: 100%; flex-shrink: 0; }
+.nav-btn { flex: 1; padding: 13px; background: #d4a574; color: white; border: none; border-radius: 12px; font-weight: 600; cursor: pointer; transition: all 0.3s ease; font-size: 1rem; }
 .nav-btn:hover { background: #c9956f; transform: translateY(-2px); }
 .result-container { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 20px; overflow-y: auto; }
 .result-title { font-size: 1.8rem; font-weight: 700; color: #333; margin-bottom: 15px; }
@@ -596,7 +604,7 @@ function renderGame() {
       </div>
       <div class="question-area">
         <div class="question-number">題目 ${gameState.currentQuestion + 1}/${questions.length}<span class="question-id">題號：${question.id}</span></div>
-        <div class="img-wrapper" style="width:100%;max-width:340px;margin-bottom:10px;flex-shrink:0;">
+        <div class="img-wrapper" style="width:100%;margin-bottom:8px;flex-shrink:0;">
           <img src="${question.image}" alt="題目圖片" class="question-image" loading="lazy"
             onerror="this.parentElement.innerHTML='<div style=\'width:100%;min-height:160px;background:#f0f0f0;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#999;font-size:0.85rem;gap:8px;\'><span style=\'font-size:2rem\'>🖼️</span><span>圖片無法顯示</span><span style=\'font-size:0.75rem\'>題號：${question.id}</span></div>'">
         </div>
@@ -678,6 +686,8 @@ function selectAnswer(index) {
       gameState.answers.push(false);
     }
     render();
+    const nav = document.querySelector('.nav-btn');
+    if (nav) nav.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 }
 
