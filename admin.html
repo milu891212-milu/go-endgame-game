@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>官子遊戲 統計後台</title>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="questions.js?v=20261221"></script>
+<style>
+:root { --bg: #fff5f7; --card: #fff; --ink: #333; --ink2: #666; --ink3: #999; --line: #eee0e3; --accent: #d4a574; --accent-d: #a0703f; --bar: #c98f55; --bar-bg: #f3e9e0; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif; font-size: 15px; }
+button, select, input { font: inherit; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 1.4rem; margin: 4px 0 14px; }
+.card { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.05); }
+.card h2 { font-size: 1.05rem; margin: 0 0 12px; }
+.muted { color: var(--ink3); font-size: 0.85rem; }
+.btn { padding: 8px 14px; border-radius: 8px; border: none; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+.btn:hover { background: #c9956f; }
+.btn.ghost { background: #fff; color: var(--accent-d); border: 1px solid var(--accent); }
+.btn.danger { background: #fff; color: #c62828; border: 1px solid #e57373; }
+/* 登入 */
+#login { max-width: 360px; margin: 12vh auto; }
+#login input { width: 100%; padding: 10px 12px; border: 1px solid #ddd; border-radius: 8px; margin-bottom: 10px; }
+#loginMsg { color: #c62828; font-size: 0.9rem; min-height: 1.2em; margin-top: 6px; }
+/* 篩選列 */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+.seg { display: inline-flex; background: #fff; border-radius: 8px; padding: 3px; gap: 2px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+.seg button { border: none; background: transparent; padding: 6px 12px; border-radius: 6px; cursor: pointer; color: var(--ink2); }
+.seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+.filters .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+/* 數字卡 */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.tile { background: #fff; border-radius: 12px; padding: 14px 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.05); }
+.tile .k { color: var(--ink2); font-size: 0.85rem; }
+.tile .v { font-size: 1.8rem; font-weight: 700; margin-top: 4px; }
+.tile .s { color: var(--ink3); font-size: 0.8rem; margin-top: 2px; }
+/* 長條圖 */
+.chart { position: relative; }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 140px; border-bottom: 1px solid #ddd; }
+.bars .col { flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: default; }
+.bars .col i { display: block; width: 100%; background: var(--bar); border-radius: 4px 4px 0 0; min-height: 0; }
+.bars .col:hover i { background: var(--accent-d); }
+.xaxis { display: flex; gap: 2px; margin-top: 4px; color: var(--ink3); font-size: 0.72rem; }
+.xaxis span { flex: 1; position: relative; height: 1.2em; }
+.xaxis em { position: absolute; left: 50%; transform: translateX(-50%); font-style: normal; white-space: nowrap; }
+.tip { position: fixed; pointer-events: none; background: #333; color: #fff; font-size: 0.82rem; padding: 6px 9px; border-radius: 6px; white-space: nowrap; z-index: 20; display: none; }
+.two { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
+@media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
+/* 難度表 */
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 8px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+th { font-size: 0.82rem; color: var(--ink2); font-weight: 600; white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+th.sort { cursor: pointer; user-select: none; }
+th.sort:hover { color: var(--accent-d); }
+.rate { display: flex; align-items: center; gap: 8px; min-width: 150px; }
+.rate .track { flex: 1; height: 8px; background: var(--bar-bg); border-radius: 4px; overflow: hidden; }
+.rate .fill { height: 100%; background: var(--bar); border-radius: 4px; }
+.rate b { width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+.thumb { width: 52px; height: 52px; border-radius: 6px; background: #f0f0f0; cursor: zoom-in; display: block; }
+.opts { display: flex; flex-direction: column; gap: 2px; font-size: 0.82rem; }
+.opts .ok { font-weight: 700; color: #33691e; }
+.opts .wrongtop { color: #b23c17; }
+.few { color: var(--ink3); }
+.qid { font-weight: 700; color: var(--accent-d); white-space: nowrap; }
+.tbl-wrap { overflow-x: auto; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+/* 放大圖 */
+#zoom { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: none; align-items: center; justify-content: center; z-index: 30; }
+#zoom .box { background: #fff; border-radius: 12px; padding: 16px; max-width: 92vw; text-align: center; }
+#zoom img { width: min(420px, 80vw); height: auto; background: #f0f0f0; border-radius: 8px; }
+#status { margin-left: 4px; }
+details.danger-zone summary { cursor: pointer; color: var(--ink2); }
+</style>
+</head>
+<body>
+
+<div id="login" class="card" style="display:none">
+  <h1>官子遊戲 統計後台</h1>
+  <p class="muted" style="margin-top:-6px">請用管理帳號登入</p>
+  <input id="email" type="email" placeholder="電子郵件" autocomplete="username">
+  <input id="pw" type="password" placeholder="密碼" autocomplete="current-password">
+  <button class="btn" style="width:100%" onclick="doLogin()">登入</button>
+  <div id="loginMsg"></div>
+</div>
+
+<div id="main" class="wrap" style="display:none">
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+    <h1 style="margin-right:auto">🎯 官子遊戲 統計後台</h1>
+    <span class="muted" id="who"></span>
+    <button class="btn ghost" onclick="doLogout()">登出</button>
+  </div>
+
+  <div class="filters">
+    <div class="seg" id="rangeSeg"></div>
+    <div class="seg" id="diffSeg"></div>
+    <div class="right">
+      <span class="muted" id="status"></span>
+      <button class="btn ghost" onclick="loadData()">重新整理</button>
+    </div>
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="two">
+    <div class="card"><h2>每天完成幾輪</h2><div id="daily" class="chart"></div></div>
+    <div class="card"><h2>得分分布（10 題答對幾題）</h2><div id="dist" class="chart"></div></div>
+  </div>
+
+  <div class="card">
+    <h2>各難度</h2>
+    <div class="tbl-wrap"><table id="diffTable"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>每一題的答對率</h2>
+    <div class="tools">
+      <label class="muted">至少出現
+        <select id="minN" onchange="renderQuestions()"><option value="1">1</option><option value="5" selected>5</option><option value="10">10</option><option value="20">20</option></select> 次
+      </label>
+      <span class="muted" id="qCount"></span>
+      <button class="btn ghost" style="margin-left:auto" onclick="downloadCSV()">下載 Excel 用 CSV</button>
+    </div>
+    <div class="tbl-wrap"><table id="qTable"></table></div>
+    <p class="muted">出現次數太少的題目，答對率參考價值不高；「最多人選錯」是答錯的人最常選的選項。</p>
+  </div>
+
+  <div class="card">
+    <details class="danger-zone">
+      <summary>清除紀錄（例如測試完要歸零）</summary>
+      <p class="muted">會永久刪除資料庫裡<b>全部</b>的作答紀錄，不能復原。</p>
+      <button class="btn danger" onclick="clearAll()">清除全部紀錄</button>
+    </details>
+  </div>
+</div>
+
+<div id="zoom" onclick="this.style.display='none'"><div class="box"><div id="zoomTitle" style="font-weight:700;margin-bottom:8px"></div><img id="zoomImg" alt=""><div class="muted" style="margin-top:6px">點任意處關閉</div></div></div>
+<div class="tip" id="tip"></div>
+
+<script>
+// ===== 設定：Firebase「專案設定」→「你的應用程式」的 firebaseConfig 整段貼在這 =====
+const FB_CONFIG = null;
+
+const DIFFS = [['beginner', '入門'], ['normal', '普通'], ['hard', '高段'], ['expert', '職業']];
+const DNAME = Object.fromEntries(DIFFS);
+const RANGES = [['7', '最近 7 天'], ['30', '最近 30 天'], ['90', '最近 90 天'], ['all', '全部']];
+const QINFO = {};   // 題號 → { diff, options, correct, image }
+for (const [d] of DIFFS) for (const q of gameConfig[d].questions) QINFO[q.id] = { diff: d, options: q.options, correct: q.correct, image: q.image };
+
+let app, auth, db;
+let ROUNDS = [];            // 讀到的紀錄 [{d, s, q[], p[], a[], t(Date)}]
+let UI = { range: '30', diff: 'all', sort: 'rate', asc: true };
+
+const $ = id => document.getElementById(id);
+const pct = (x) => (x * 100).toFixed(0) + '%';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function init() {
+  if (!FB_CONFIG) { $('login').style.display = ''; $('loginMsg').textContent = '還沒設定 Firebase（FB_CONFIG）'; return; }
+  app = firebase.initializeApp(FB_CONFIG, 'go-endgame-admin');   // 具名 app：不和同網站其他頁面的登入混在一起
+  auth = app.auth(); db = app.firestore();
+  auth.onAuthStateChanged(u => {
+    if (u) { $('login').style.display = 'none'; $('main').style.display = ''; $('who').textContent = u.email; loadData(); }
+    else { $('main').style.display = 'none'; $('login').style.display = ''; }
+  });
+  $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+}
+
+async function doLogin() {
+  $('loginMsg').textContent = '';
+  try { await auth.signInWithEmailAndPassword($('email').value.trim(), $('pw').value); }
+  catch (e) { $('loginMsg').textContent = '登入失敗：帳號或密碼不對'; }
+}
+function doLogout() { auth.signOut(); }
+
+function buildSegs() {
+  $('rangeSeg').innerHTML = RANGES.map(([k, n]) => `<button class="${UI.range === k ? 'on' : ''}" onclick="UI.range='${k}';buildSegs();loadData()">${n}</button>`).join('');
+  $('diffSeg').innerHTML = [['all', '全部難度'], ...DIFFS].map(([k, n]) => `<button class="${UI.diff === k ? 'on' : ''}" onclick="UI.diff='${k}';buildSegs();renderAll()">${n}</button>`).join('');
+}
+
+function rangeStart() {
+  if (UI.range === 'all') return null;
+  const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (+UI.range - 1));
+  return d;
+}
+
+async function loadData() {
+  $('status').textContent = '讀取中…';
+  try {
+    let ref = db.collection('rounds');
+    const start = rangeStart();
+    if (start) ref = ref.where('t', '>=', start);
+    const snap = await ref.orderBy('t').get();
+    ROUNDS = snap.docs.map(doc => { const x = doc.data(); return { d: x.d, s: x.s, q: x.q || [], p: x.p || [], a: x.a || [], t: x.t ? x.t.toDate() : new Date() }; });
+    $('status').textContent = `共 ${ROUNDS.length} 筆紀錄`;
+    renderAll();
+  } catch (e) {
+    $('status').textContent = '讀取失敗：' + (e.code === 'permission-denied' ? '這個帳號沒有權限' : e.message);
+  }
+}
+
+function filtered() { return UI.diff === 'all' ? ROUNDS : ROUNDS.filter(r => r.d === UI.diff); }
+
+function renderAll() { renderTiles(); renderDaily(); renderDist(); renderDiffTable(); renderQuestions(); }
+
+function renderTiles() {
+  const rs = filtered();
+  const ans = rs.reduce((n, r) => n + r.a.length, 0);
+  const ok = rs.reduce((n, r) => n + r.a.filter(x => x === 1).length, 0);
+  const days = new Set(rs.map(r => dayKey(r.t))).size;
+  const today = rs.filter(r => dayKey(r.t) === dayKey(new Date())).length;
+  $('tiles').innerHTML = [
+    ['完成輪數', rs.length.toLocaleString(), `今天 ${today} 輪`],
+    ['平均正確率', ans ? pct(ok / ans) : '—', `${ok.toLocaleString()} / ${ans.toLocaleString()} 題答對`],
+    ['平均得分', rs.length ? (rs.reduce((n, r) => n + r.s, 0) / rs.length).toFixed(1) + ' / 10' : '—', '每輪 10 題'],
+    ['有人玩的天數', days, UI.range === 'all' ? '全部期間' : `最近 ${UI.range} 天內`]
+  ].map(([k, v, s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
+}
+
+function dayKey(t) { return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; }
+
+// x 軸標籤：每隔幾根標一次，最後一根一定標（太靠近前一個就讓前一個不標）
+function showLabel(i, n, every) {
+  if (i === n - 1) return true;
+  return i % every === 0 && (n - 1 - i) >= Math.ceil(every / 2);
+}
+
+// 單一數列長條圖（一種顏色、不需要圖例），滑上去顯示數字
+function barChart(el, items, labelEvery) {
+  const max = Math.max(1, ...items.map(x => x.v));
+  el.innerHTML = `<div class="bars">${items.map((x, i) => `<div class="col" data-tip="${esc(x.tip)}"><i style="height:${(x.v / max * 100).toFixed(1)}%"></i></div>`).join('')}</div>
+    <div class="xaxis">${items.map((x, i) => `<span>${showLabel(i, items.length, labelEvery) ? `<em>${esc(x.label)}</em>` : ''}</span>`).join('')}</div>
+    <div class="muted" style="margin-top:6px">最高 ${max}</div>`;
+  el.querySelectorAll('.col').forEach(c => {
+    c.addEventListener('mousemove', e => { const t = $('tip'); t.textContent = c.dataset.tip; t.style.display = 'block'; t.style.left = (e.clientX + 12) + 'px'; t.style.top = (e.clientY - 30) + 'px'; });
+    c.addEventListener('mouseleave', () => { $('tip').style.display = 'none'; });
+  });
+}
+
+function renderDaily() {
+  const rs = filtered();
+  let start = rangeStart();
+  if (!start) { start = rs.length ? new Date(rs[0].t) : new Date(); start.setHours(0, 0, 0, 0); }
+  const days = [];
+  for (let d = new Date(start); d <= new Date(); d.setDate(d.getDate() + 1)) days.push(dayKey(d));
+  const cnt = {}; rs.forEach(r => { const k = dayKey(r.t); cnt[k] = (cnt[k] || 0) + 1; });
+  const items = days.map(k => ({ v: cnt[k] || 0, label: k.slice(5).replace('-', '/'), tip: `${k}：${cnt[k] || 0} 輪` }));
+  barChart($('daily'), items, Math.max(1, Math.ceil(items.length / 8)));
+}
+
+function renderDist() {
+  const rs = filtered();
+  const c = Array(11).fill(0); rs.forEach(r => c[Math.max(0, Math.min(10, r.s))]++);
+  barChart($('dist'), c.map((v, i) => ({ v, label: String(i), tip: `答對 ${i} 題：${v} 輪` + (rs.length ? `（${pct(v / rs.length)}）` : '') })), 1);
+}
+
+function rateCell(r) { return `<div class="rate"><div class="track"><div class="fill" style="width:${(r * 100).toFixed(1)}%"></div></div><b>${pct(r)}</b></div>`; }
+
+function renderDiffTable() {
+  const rows = DIFFS.map(([d, n]) => {
+    const rs = ROUNDS.filter(r => r.d === d);
+    const ans = rs.reduce((x, r) => x + r.a.length, 0), ok = rs.reduce((x, r) => x + r.a.filter(v => v === 1).length, 0);
+    return { n, rounds: rs.length, rate: ans ? ok / ans : null, avg: rs.length ? rs.reduce((x, r) => x + r.s, 0) / rs.length : null, full: rs.filter(r => r.s === 10).length, bank: gameConfig[d].questions.length };
+  });
+  $('diffTable').innerHTML = `<tr><th>難度</th><th class="num">完成輪數</th><th>平均正確率</th><th class="num">平均得分</th><th class="num">滿分輪數</th><th class="num">題庫題數</th></tr>` +
+    rows.map(r => `<tr><td><b>${r.n}</b></td><td class="num">${r.rounds}</td><td>${r.rate == null ? '<span class="muted">—</span>' : rateCell(r.rate)}</td><td class="num">${r.avg == null ? '—' : r.avg.toFixed(1)}</td><td class="num">${r.full}</td><td class="num">${r.bank}</td></tr>`).join('');
+}
+
+// 每一題：出現次數、答對率、每個選項被選幾次
+function questionStats() {
+  const st = {};
+  for (const r of filtered()) {
+    r.q.forEach((id, i) => {
+      const x = st[id] || (st[id] = { id, n: 0, ok: 0, picks: [0, 0, 0, 0] });
+      x.n++; if (r.a[i] === 1) x.ok++;
+      const p = r.p[i]; if (p >= 0 && p < 4) x.picks[p]++;
+    });
+  }
+  return Object.values(st).map(x => {
+    const info = QINFO[x.id];
+    const wrong = info ? x.picks.map((c, i) => ({ c, i })).filter(o => o.i !== info.correct && o.c > 0).sort((a, b) => b.c - a.c)[0] : null;
+    return { ...x, rate: x.ok / x.n, info, wrong };
+  });
+}
+
+function renderQuestions() {
+  const minN = +$('minN').value;
+  const all = questionStats();
+  let list = all.filter(x => x.n >= minN);
+  const k = UI.sort, dir = UI.asc ? 1 : -1;
+  list.sort((a, b) => k === 'id' ? dir * a.id.localeCompare(b.id, 'zh-Hant', { numeric: true }) : k === 'n' ? dir * (a.n - b.n) : dir * (a.rate - b.rate) || b.n - a.n);
+  const bankSize = UI.diff === 'all' ? Object.keys(QINFO).length : gameConfig[UI.diff].questions.length;
+  $('qCount').textContent = `題庫 ${bankSize} 題中，有 ${all.length} 題被作答過；列出 ${list.length} 題`;
+  const arrow = key => UI.sort === key ? (UI.asc ? ' ▲' : ' ▼') : '';
+  $('qTable').innerHTML = `<tr><th class="sort" onclick="sortBy('id')">題號${arrow('id')}</th><th>題目</th><th class="sort num" onclick="sortBy('n')">出現次數${arrow('n')}</th><th class="sort" onclick="sortBy('rate')">答對率${arrow('rate')}</th><th>各選項被選的次數</th></tr>` +
+    (list.length ? list.map(x => {
+      const opts = x.info ? x.info.options.map((o, i) => {
+        const isOk = i === x.info.correct, isWrong = x.wrong && x.wrong.i === i;
+        return `<span class="${isOk ? 'ok' : isWrong ? 'wrongtop' : ''}">${isOk ? '✓ ' : isWrong ? '✗ ' : '　'}${esc(o)}：${x.picks[i]} 次${isOk ? '（正解）' : isWrong ? '（最多人選錯）' : ''}</span>`;
+      }).join('') : '<span class="muted">題庫已沒有這題</span>';
+      return `<tr><td class="qid">${esc(x.id)}</td><td>${x.info ? `<img class="thumb" src="${esc(x.info.image)}" alt="" loading="lazy" onclick="zoom('${esc(x.id)}')">` : ''}</td><td class="num">${x.n}</td><td>${rateCell(x.rate)}</td><td><div class="opts">${opts}</div></td></tr>`;
+    }).join('') : `<tr><td colspan="5" class="muted">這段期間還沒有紀錄${minN > 1 ? `（或沒有題目出現滿 ${minN} 次）` : ''}</td></tr>`);
+}
+
+function sortBy(k) { if (UI.sort === k) UI.asc = !UI.asc; else { UI.sort = k; UI.asc = k !== 'n'; } renderQuestions(); }
+function zoom(id) { $('zoomTitle').textContent = id; $('zoomImg').src = QINFO[id].image; $('zoom').style.display = 'flex'; }
+
+function downloadCSV() {
+  const rows = [['題號', '難度', '出現次數', '答對次數', '答對率', '選項A', 'A被選', '選項B', 'B被選', '選項C', 'C被選', '正解', '最多人選錯']];
+  for (const x of questionStats().sort((a, b) => a.id.localeCompare(b.id, 'zh-Hant', { numeric: true }))) {
+    const o = x.info ? x.info.options : [];
+    rows.push([x.id, x.info ? DNAME[x.info.diff] : '', x.n, x.ok, (x.rate * 100).toFixed(1) + '%',
+      o[0] || '', x.picks[0], o[1] || '', x.picks[1], o[2] || '', x.picks[2],
+      x.info ? o[x.info.correct] : '', x.wrong && x.info ? o[x.wrong.i] : '']);
+  }
+  const csv = '\ufeff' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `官子遊戲_每題答對率_${UI.diff === 'all' ? '全部難度' : DNAME[UI.diff]}_${RANGES.find(r => r[0] === UI.range)[1]}_${dayKey(new Date())}.csv`;
+  a.click();
+}
+
+async function clearAll() {
+  const typed = prompt('會永久刪除全部作答紀錄，不能復原。\n確定要刪除的話，請輸入「清除」兩個字：');
+  if (typed !== '清除') return;
+  $('status').textContent = '刪除中…';
+  try {
+    let total = 0;
+    while (true) {
+      const snap = await db.collection('rounds').limit(400).get();
+      if (snap.empty) break;
+      const b = db.batch(); snap.docs.forEach(d => b.delete(d.ref)); await b.commit();
+      total += snap.size;
+      $('status').textContent = `已刪除 ${total} 筆…`;
+    }
+    alert(`已刪除 ${total} 筆紀錄`);
+    loadData();
+  } catch (e) { $('status').textContent = '刪除失敗：' + e.message; }
+}
+
+buildSegs();
+init();
+</script>
+</body>
+</html>
