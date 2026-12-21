@@ -108,8 +108,8 @@ details.danger-zone summary { cursor: pointer; color: var(--ink2); }
   <div class="tiles" id="tiles"></div>
 
   <div class="two">
-    <div class="card"><h2>每天完成幾輪</h2><div id="daily" class="chart"></div></div>
-    <div class="card"><h2>得分分布（10 題答對幾題）</h2><div id="dist" class="chart"></div></div>
+    <div class="card"><h2>每天作答幾題</h2><div id="daily" class="chart"></div></div>
+    <div class="card"><h2>得分分布（完成 10 題的輪）</h2><div id="dist" class="chart"></div></div>
   </div>
 
   <div class="card">
@@ -120,14 +120,14 @@ details.danger-zone summary { cursor: pointer; color: var(--ink2); }
   <div class="card">
     <h2>每一題的答對率</h2>
     <div class="tools">
-      <label class="muted">至少出現
+      <label class="muted">至少作答
         <select id="minN" onchange="renderQuestions()"><option value="1">1</option><option value="5" selected>5</option><option value="10">10</option><option value="20">20</option></select> 次
       </label>
       <span class="muted" id="qCount"></span>
       <button class="btn ghost" style="margin-left:auto" onclick="downloadCSV()">下載 Excel 用 CSV</button>
     </div>
     <div class="tbl-wrap"><table id="qTable"></table></div>
-    <p class="muted">出現次數太少的題目，答對率參考價值不高；「最多人選錯」是答錯的人最常選的選項。</p>
+    <p class="muted">只算有作答的題目（中途離開時沒答到的題目不算答錯）。作答次數太少的題目，答對率參考價值不高；「最多人選錯」是答錯的人最常選的選項。</p>
   </div>
 
   <div class="card">
@@ -161,7 +161,7 @@ for (const [d] of DIFFS) for (const q of gameConfig[d].questions) QINFO[q.id] = 
 
 let app, auth, db;
 let ROUNDS = [];            // 讀到的紀錄 [{d, s, q[], p[], a[], t(Date)}]
-let UI = { range: '30', diff: 'all', sort: 'rate', asc: true };
+let UI = { range: '30', diff: 'all', sort: 'w', asc: false };
 
 const $ = id => document.getElementById(id);
 const pct = (x) => (x * 100).toFixed(0) + '%';
@@ -211,21 +211,26 @@ async function loadData() {
   }
 }
 
+const isFull = r => r.q.length >= 10;   // 做完 10 題的輪；少於 10 題＝中途離開
+const okCount = r => r.a.filter(x => x === 1).length;
+
 function filtered() { return UI.diff === 'all' ? ROUNDS : ROUNDS.filter(r => r.d === UI.diff); }
 
 function renderAll() { renderTiles(); renderDaily(); renderDist(); renderDiffTable(); renderQuestions(); }
 
 function renderTiles() {
   const rs = filtered();
+  const full = rs.filter(isFull);
   const ans = rs.reduce((n, r) => n + r.a.length, 0);
-  const ok = rs.reduce((n, r) => n + r.a.filter(x => x === 1).length, 0);
+  const ok = rs.reduce((n, r) => n + okCount(r), 0);
   const days = new Set(rs.map(r => dayKey(r.t))).size;
-  const today = rs.filter(r => dayKey(r.t) === dayKey(new Date())).length;
+  const todayAns = rs.filter(r => dayKey(r.t) === dayKey(new Date())).reduce((n, r) => n + r.a.length, 0);
   $('tiles').innerHTML = [
-    ['完成輪數', rs.length.toLocaleString(), `今天 ${today} 輪`],
-    ['平均正確率', ans ? pct(ok / ans) : '—', `${ok.toLocaleString()} / ${ans.toLocaleString()} 題答對`],
-    ['平均得分', rs.length ? (rs.reduce((n, r) => n + r.s, 0) / rs.length).toFixed(1) + ' / 10' : '—', '每輪 10 題'],
-    ['有人玩的天數', days, UI.range === 'all' ? '全部期間' : `最近 ${UI.range} 天內`]
+    ['作答題數', ans.toLocaleString(), `其中 ${ok.toLocaleString()} 題答對`],
+    ['平均正確率', ans ? pct(ok / ans) : '—', '所有作答過的題目'],
+    ['完成 10 題', full.length.toLocaleString() + ' 輪', `另有 ${rs.length - full.length} 次中途離開`],
+    ['平均得分', full.length ? (full.reduce((n, r) => n + r.s, 0) / full.length).toFixed(1) + ' / 10' : '—', '只算完成 10 題的輪'],
+    ['有人玩的天數', days, `今天作答 ${todayAns} 題`]
   ].map(([k, v, s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
 }
 
@@ -255,13 +260,14 @@ function renderDaily() {
   if (!start) { start = rs.length ? new Date(rs[0].t) : new Date(); start.setHours(0, 0, 0, 0); }
   const days = [];
   for (let d = new Date(start); d <= new Date(); d.setDate(d.getDate() + 1)) days.push(dayKey(d));
-  const cnt = {}; rs.forEach(r => { const k = dayKey(r.t); cnt[k] = (cnt[k] || 0) + 1; });
-  const items = days.map(k => ({ v: cnt[k] || 0, label: k.slice(5).replace('-', '/'), tip: `${k}：${cnt[k] || 0} 輪` }));
+  const ans = {}, full = {};
+  rs.forEach(r => { const k = dayKey(r.t); ans[k] = (ans[k] || 0) + r.a.length; if (isFull(r)) full[k] = (full[k] || 0) + 1; });
+  const items = days.map(k => ({ v: ans[k] || 0, label: k.slice(5).replace('-', '/'), tip: `${k}：作答 ${ans[k] || 0} 題（完成 ${full[k] || 0} 輪）` }));
   barChart($('daily'), items, Math.max(1, Math.ceil(items.length / 8)));
 }
 
 function renderDist() {
-  const rs = filtered();
+  const rs = filtered().filter(isFull);
   const c = Array(11).fill(0); rs.forEach(r => c[Math.max(0, Math.min(10, r.s))]++);
   barChart($('dist'), c.map((v, i) => ({ v, label: String(i), tip: `答對 ${i} 題：${v} 輪` + (rs.length ? `（${pct(v / rs.length)}）` : '') })), 1);
 }
@@ -270,15 +276,15 @@ function rateCell(r) { return `<div class="rate"><div class="track"><div class="
 
 function renderDiffTable() {
   const rows = DIFFS.map(([d, n]) => {
-    const rs = ROUNDS.filter(r => r.d === d);
-    const ans = rs.reduce((x, r) => x + r.a.length, 0), ok = rs.reduce((x, r) => x + r.a.filter(v => v === 1).length, 0);
-    return { n, rounds: rs.length, rate: ans ? ok / ans : null, avg: rs.length ? rs.reduce((x, r) => x + r.s, 0) / rs.length : null, full: rs.filter(r => r.s === 10).length, bank: gameConfig[d].questions.length };
+    const rs = ROUNDS.filter(r => r.d === d), full = rs.filter(isFull);
+    const ans = rs.reduce((x, r) => x + r.a.length, 0), ok = rs.reduce((x, r) => x + okCount(r), 0);
+    return { n, ans, rate: ans ? ok / ans : null, full: full.length, part: rs.length - full.length,
+      avg: full.length ? full.reduce((x, r) => x + r.s, 0) / full.length : null, perfect: full.filter(r => r.s === 10).length, bank: gameConfig[d].questions.length };
   });
-  $('diffTable').innerHTML = `<tr><th>難度</th><th class="num">完成輪數</th><th>平均正確率</th><th class="num">平均得分</th><th class="num">滿分輪數</th><th class="num">題庫題數</th></tr>` +
-    rows.map(r => `<tr><td><b>${r.n}</b></td><td class="num">${r.rounds}</td><td>${r.rate == null ? '<span class="muted">—</span>' : rateCell(r.rate)}</td><td class="num">${r.avg == null ? '—' : r.avg.toFixed(1)}</td><td class="num">${r.full}</td><td class="num">${r.bank}</td></tr>`).join('');
+  $('diffTable').innerHTML = `<tr><th>難度</th><th class="num">作答題數</th><th>平均正確率</th><th class="num">完成 10 題</th><th class="num">中途離開</th><th class="num">平均得分</th><th class="num">滿分輪數</th><th class="num">題庫題數</th></tr>` +
+    rows.map(r => `<tr><td><b>${r.n}</b></td><td class="num">${r.ans}</td><td>${r.rate == null ? '<span class="muted">—</span>' : rateCell(r.rate)}</td><td class="num">${r.full}</td><td class="num">${r.part}</td><td class="num">${r.avg == null ? '—' : r.avg.toFixed(1)}</td><td class="num">${r.perfect}</td><td class="num">${r.bank}</td></tr>`).join('');
 }
 
-// 每一題：出現次數、答對率、每個選項被選幾次
 function questionStats() {
   const st = {};
   for (const r of filtered()) {
@@ -291,7 +297,7 @@ function questionStats() {
   return Object.values(st).map(x => {
     const info = QINFO[x.id];
     const wrong = info ? x.picks.map((c, i) => ({ c, i })).filter(o => o.i !== info.correct && o.c > 0).sort((a, b) => b.c - a.c)[0] : null;
-    return { ...x, rate: x.ok / x.n, info, wrong };
+    return { ...x, w: x.n - x.ok, rate: x.ok / x.n, info, wrong };
   });
 }
 
@@ -300,28 +306,31 @@ function renderQuestions() {
   const all = questionStats();
   let list = all.filter(x => x.n >= minN);
   const k = UI.sort, dir = UI.asc ? 1 : -1;
-  list.sort((a, b) => k === 'id' ? dir * a.id.localeCompare(b.id, 'zh-Hant', { numeric: true }) : k === 'n' ? dir * (a.n - b.n) : dir * (a.rate - b.rate) || b.n - a.n);
+  list.sort((a, b) => k === 'id' ? dir * a.id.localeCompare(b.id, 'zh-Hant', { numeric: true })
+    : k === 'n' ? dir * (a.n - b.n) || a.rate - b.rate
+    : k === 'w' ? dir * (a.w - b.w) || a.rate - b.rate
+    : dir * (a.rate - b.rate) || b.n - a.n);
   const bankSize = UI.diff === 'all' ? Object.keys(QINFO).length : gameConfig[UI.diff].questions.length;
   $('qCount').textContent = `題庫 ${bankSize} 題中，有 ${all.length} 題被作答過；列出 ${list.length} 題`;
   const arrow = key => UI.sort === key ? (UI.asc ? ' ▲' : ' ▼') : '';
-  $('qTable').innerHTML = `<tr><th class="sort" onclick="sortBy('id')">題號${arrow('id')}</th><th>題目</th><th class="sort num" onclick="sortBy('n')">出現次數${arrow('n')}</th><th class="sort" onclick="sortBy('rate')">答對率${arrow('rate')}</th><th>各選項被選的次數</th></tr>` +
+  $('qTable').innerHTML = `<tr><th class="sort" onclick="sortBy('id')">題號${arrow('id')}</th><th>題目</th><th class="sort num" onclick="sortBy('n')">作答次數${arrow('n')}</th><th class="sort num" onclick="sortBy('w')">答錯次數${arrow('w')}</th><th class="sort" onclick="sortBy('rate')">答對率${arrow('rate')}</th><th>各選項被選的次數</th></tr>` +
     (list.length ? list.map(x => {
       const opts = x.info ? x.info.options.map((o, i) => {
         const isOk = i === x.info.correct, isWrong = x.wrong && x.wrong.i === i;
         return `<span class="${isOk ? 'ok' : isWrong ? 'wrongtop' : ''}">${isOk ? '✓ ' : isWrong ? '✗ ' : '　'}${esc(o)}：${x.picks[i]} 次${isOk ? '（正解）' : isWrong ? '（最多人選錯）' : ''}</span>`;
       }).join('') : '<span class="muted">題庫已沒有這題</span>';
-      return `<tr><td class="qid">${esc(x.id)}</td><td>${x.info ? `<img class="thumb" src="${esc(x.info.image)}" alt="" loading="lazy" onclick="zoom('${esc(x.id)}')">` : ''}</td><td class="num">${x.n}</td><td>${rateCell(x.rate)}</td><td><div class="opts">${opts}</div></td></tr>`;
-    }).join('') : `<tr><td colspan="5" class="muted">這段期間還沒有紀錄${minN > 1 ? `（或沒有題目出現滿 ${minN} 次）` : ''}</td></tr>`);
+      return `<tr><td class="qid">${esc(x.id)}</td><td>${x.info ? `<img class="thumb" src="${esc(x.info.image)}" alt="" loading="lazy" onclick="zoom('${esc(x.id)}')">` : ''}</td><td class="num">${x.n}</td><td class="num"><b>${x.w}</b></td><td>${rateCell(x.rate)}</td><td><div class="opts">${opts}</div></td></tr>`;
+    }).join('') : `<tr><td colspan="6" class="muted">這段期間還沒有紀錄${minN > 1 ? `（或沒有題目作答滿 ${minN} 次）` : ''}</td></tr>`);
 }
 
-function sortBy(k) { if (UI.sort === k) UI.asc = !UI.asc; else { UI.sort = k; UI.asc = k !== 'n'; } renderQuestions(); }
+function sortBy(k) { if (UI.sort === k) UI.asc = !UI.asc; else { UI.sort = k; UI.asc = k === 'id' || k === 'rate'; } renderQuestions(); }
 function zoom(id) { $('zoomTitle').textContent = id; $('zoomImg').src = QINFO[id].image; $('zoom').style.display = 'flex'; }
 
 function downloadCSV() {
-  const rows = [['題號', '難度', '出現次數', '答對次數', '答對率', '選項A', 'A被選', '選項B', 'B被選', '選項C', 'C被選', '正解', '最多人選錯']];
+  const rows = [['題號', '難度', '作答次數', '答對次數', '答錯次數', '答對率', '選項A', 'A被選', '選項B', 'B被選', '選項C', 'C被選', '正解', '最多人選錯']];
   for (const x of questionStats().sort((a, b) => a.id.localeCompare(b.id, 'zh-Hant', { numeric: true }))) {
     const o = x.info ? x.info.options : [];
-    rows.push([x.id, x.info ? DNAME[x.info.diff] : '', x.n, x.ok, (x.rate * 100).toFixed(1) + '%',
+    rows.push([x.id, x.info ? DNAME[x.info.diff] : '', x.n, x.ok, x.w, (x.rate * 100).toFixed(1) + '%',
       o[0] || '', x.picks[0], o[1] || '', x.picks[1], o[2] || '', x.picks[2],
       x.info ? o[x.info.correct] : '', x.wrong && x.info ? o[x.wrong.i] : '']);
   }

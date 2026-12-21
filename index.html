@@ -344,13 +344,16 @@ function finishGame() {
   render();
 }
 
-// 送出這一輪的匿名紀錄：難度、得分、10 題的題號、選了哪個選項、對錯
+// 送出這一輪的匿名紀錄：難度、得分、已作答題目的題號、選了哪個選項、對錯
+// 只送「有作答」的題目：做完 10 題送 10 題；中途按「重新開始」或關掉網頁，只送已答的那幾題（沒答的不算答錯）
 // 用 Firestore REST API（不必載入 Firebase 套件，學生開網頁不會變慢）；失敗就算了，不影響遊戲
 function sendStats() {
   if (!STATS_CONFIG.projectId || !STATS_CONFIG.apiKey || gameState.sent) return;
+  const answered = gameState.picks.length;
+  if (!answered) return;
   gameState.sent = true;
   try {
-    const qs = gameState.selectedQuestions;
+    const qs = gameState.selectedQuestions.slice(0, answered);
     const str = v => ({ stringValue: String(v) });
     const int = v => ({ integerValue: String(v) });
     const arr = list => ({ arrayValue: { values: list } });
@@ -380,9 +383,13 @@ function sendStats() {
 }
 
 function goHome() {
+  if (gameState.currentPage === 'game') sendStats();   // 中途離開：送出已作答的題目
   gameState = { currentPage: 'home', difficulty: null, currentQuestion: 0, score: 0, answered: false, selectedAnswer: null, answers: [], selectedQuestions: [], picks: [], sent: false };
   render();
 }
+
+// 關掉分頁、重新整理、離開網頁時，送出還沒送的作答（中途離開）
+window.addEventListener('pagehide', () => { if (gameState.currentPage === 'game') sendStats(); });
 
 render();
 </script>
