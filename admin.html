@@ -75,6 +75,22 @@ th.sort:hover { color: var(--accent-d); }
 #zoom .box { background: #fff; border-radius: 12px; padding: 16px; max-width: 92vw; text-align: center; }
 #zoom img { width: min(420px, 80vw); height: auto; background: #f0f0f0; border-radius: 8px; }
 #status { margin-left: 4px; }
+/* 題庫 */
+.bank { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; align-items: start; }
+.bank-search { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+.bank-search input { width: 190px; padding: 8px 12px; border: 1px solid #ddd; border-radius: 8px; }
+#bankMsg { color: #c62828; font-size: 0.9rem; }
+.chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; max-height: 560px; overflow-y: auto; padding: 2px; }
+.chips button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 7px 0; cursor: pointer; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.chips button:hover { border-color: var(--accent); color: var(--accent-d); }
+.chips button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.bank-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.bank-head b { font-size: 1.2rem; color: var(--accent-d); }
+.bank-img { display: block; width: min(100%, 360px); margin: 0 auto 12px; background: #f0f0f0; border-radius: 8px; }
+.bank-opt { display: flex; justify-content: space-between; gap: 10px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; }
+.bank-opt.ok { background: #7cb342; border-color: #7cb342; color: #fff; font-weight: 700; }
+@media (max-width: 800px) { .bank { grid-template-columns: 1fr; } .bank-list { order: 2; } .chips { max-height: none; } }
+.qid.link { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 details.danger-zone summary { cursor: pointer; color: var(--ink2); }
 </style>
 </head>
@@ -97,6 +113,7 @@ details.danger-zone summary { cursor: pointer; color: var(--ink2); }
   </div>
 
   <div class="filters">
+    <div class="seg" id="viewSeg"></div>
     <div class="seg" id="rangeSeg"></div>
     <div class="seg" id="diffSeg"></div>
     <div class="right">
@@ -105,6 +122,20 @@ details.danger-zone summary { cursor: pointer; color: var(--ink2); }
     </div>
   </div>
 
+  <div id="bankView" class="card" style="display:none">
+    <div class="bank-search">
+      <div class="seg" id="bankSeg"></div>
+      <input id="bankQ" placeholder="輸入題號，例如 普通62" autocomplete="off">
+      <button class="btn" onclick="searchBank()">查詢</button>
+      <span id="bankMsg"></span>
+    </div>
+    <div class="bank">
+      <div class="bank-list"><div class="chips" id="bankChips"></div></div>
+      <div id="bankDetail"></div>
+    </div>
+  </div>
+
+  <div id="statsView">
   <div class="tiles" id="tiles"></div>
 
   <div class="two">
@@ -137,6 +168,7 @@ details.danger-zone summary { cursor: pointer; color: var(--ink2); }
       <button class="btn danger" onclick="clearAll()">清除全部紀錄</button>
     </details>
   </div>
+  </div>
 </div>
 
 <div id="zoom" onclick="this.style.display='none'"><div class="box"><div id="zoomTitle" style="font-weight:700;margin-bottom:8px"></div><img id="zoomImg" alt=""><div class="muted" style="margin-top:6px">點任意處關閉</div></div></div>
@@ -161,7 +193,7 @@ for (const [d] of DIFFS) for (const q of gameConfig[d].questions) QINFO[q.id] = 
 
 let app, auth, db;
 let ROUNDS = [];            // 讀到的紀錄 [{d, s, q[], p[], a[], t(Date)}]
-let UI = { range: '30', diff: 'all', sort: 'w', asc: false };
+let UI = { view: 'stats', range: '30', diff: 'all', sort: 'w', asc: false, bankId: '普通-001' };
 
 const $ = id => document.getElementById(id);
 const pct = (x) => (x * 100).toFixed(0) + '%';
@@ -186,6 +218,8 @@ async function doLogin() {
 function doLogout() { auth.signOut(); }
 
 function buildSegs() {
+  $('viewSeg').innerHTML = [['stats', '統計'], ['bank', '題庫']].map(([k, n]) => `<button class="${UI.view === k ? 'on' : ''}" onclick="setView('${k}')">${n}</button>`).join('');
+  $('diffSeg').style.display = UI.view === 'stats' ? '' : 'none';
   $('rangeSeg').innerHTML = RANGES.map(([k, n]) => `<button class="${UI.range === k ? 'on' : ''}" onclick="UI.range='${k}';buildSegs();loadData()">${n}</button>`).join('');
   $('diffSeg').innerHTML = [['all', '全部難度'], ...DIFFS].map(([k, n]) => `<button class="${UI.diff === k ? 'on' : ''}" onclick="UI.diff='${k}';buildSegs();renderAll()">${n}</button>`).join('');
 }
@@ -223,7 +257,7 @@ const okCount = r => r.a.filter(x => x === 1).length;
 
 function filtered() { return UI.diff === 'all' ? ROUNDS : ROUNDS.filter(r => r.d === UI.diff); }
 
-function renderAll() { renderTiles(); renderDaily(); renderDist(); renderDiffTable(); renderQuestions(); }
+function renderAll() { renderTiles(); renderDaily(); renderDist(); renderDiffTable(); renderQuestions(); renderBank(); }
 
 function renderTiles() {
   const rs = filtered();
@@ -326,12 +360,56 @@ function renderQuestions() {
         const isOk = i === x.info.correct, isWrong = x.wrong && x.wrong.i === i;
         return `<span class="${isOk ? 'ok' : isWrong ? 'wrongtop' : ''}">${isOk ? '✓ ' : isWrong ? '✗ ' : '　'}${esc(o)}：${x.picks[i]} 次${isOk ? '（正解）' : isWrong ? '（最多人選錯）' : ''}</span>`;
       }).join('') : '<span class="muted">題庫已沒有這題</span>';
-      return `<tr><td class="qid">${esc(x.id)}</td><td>${x.info ? `<img class="thumb" src="${esc(x.info.image)}" alt="" loading="lazy" onclick="zoom('${esc(x.id)}')">` : ''}</td><td class="num">${x.n}</td><td class="num"><b>${x.w}</b></td><td>${rateCell(x.rate)}</td><td><div class="opts">${opts}</div></td></tr>`;
+      return `<tr><td>${x.info ? `<span class="qid link" title="在題庫裡看這一題" onclick="openBank('${esc(x.id)}')">${esc(x.id)}</span>` : `<span class="qid">${esc(x.id)}</span>`}</td><td>${x.info ? `<img class="thumb" src="${esc(x.info.image)}" alt="" loading="lazy" onclick="zoom('${esc(x.id)}')">` : ''}</td><td class="num">${x.n}</td><td class="num"><b>${x.w}</b></td><td>${rateCell(x.rate)}</td><td><div class="opts">${opts}</div></td></tr>`;
     }).join('') : `<tr><td colspan="6" class="muted">這段期間還沒有紀錄${minN > 1 ? `（或沒有題目作答滿 ${minN} 次）` : ''}</td></tr>`);
 }
 
 function sortBy(k) { if (UI.sort === k) UI.asc = !UI.asc; else { UI.sort = k; UI.asc = k === 'id' || k === 'rate'; } renderQuestions(); }
 function zoom(id) { $('zoomTitle').textContent = id; $('zoomImg').src = QINFO[id].image; $('zoom').style.display = 'flex'; }
+
+// ===== 題庫：選難度＋題號，或直接輸入「普通62」，看棋盤圖、選項、正解和作答統計 =====
+function setView(v) {
+  UI.view = v;
+  $('statsView').style.display = v === 'stats' ? '' : 'none';
+  $('bankView').style.display = v === 'bank' ? '' : 'none';
+  buildSegs(); renderBank();
+}
+function openBank(id) { UI.bankId = id; $('bankMsg').textContent = ''; setView('bank'); window.scrollTo(0, 0); }
+
+function pickBank(id, scroll) {
+  UI.bankId = id; $('bankMsg').textContent = ''; renderBank();
+  if (scroll && window.innerWidth <= 800) $('bankDetail').scrollIntoView({ block: 'start' });   // 手機：清單在下面，選了就捲回題目
+}
+function stepBank(n) {
+  const qs = gameConfig[QINFO[UI.bankId].diff].questions, i = qs.findIndex(q => q.id === UI.bankId) + n;
+  if (i >= 0 && i < qs.length) pickBank(qs[i].id);
+}
+// 看得懂：普通62、普通-062、普通 第62題、普62；只打 62 就用目前選的難度
+function searchBank() {
+  const t = $('bankQ').value.normalize('NFKC').replace(/\s/g, '');
+  const m = t.match(/^(入門?|普通?|高段?|職業?)?\D*(\d+)\D*$/);
+  if (!m) { $('bankMsg').textContent = '請輸入題號，例如：普通62'; return; }
+  const d = m[1] ? DIFFS.find(x => x[1][0] === m[1][0])[0] : QINFO[UI.bankId].diff;
+  const id = `${DNAME[d]}-${String(+m[2]).padStart(3, '0')}`;
+  if (!QINFO[id]) { $('bankMsg').textContent = `沒有這一題，${DNAME[d]}是 1～${gameConfig[d].questions.length} 題`; return; }
+  pickBank(id); $('bankQ').select();
+}
+
+function renderBank() {
+  if (UI.view !== 'bank') return;
+  const id = UI.bankId, q = QINFO[id], qs = gameConfig[q.diff].questions, idx = qs.findIndex(x => x.id === id);
+  $('bankSeg').innerHTML = DIFFS.map(([k, n]) => `<button class="${q.diff === k ? 'on' : ''}" onclick="pickBank(gameConfig['${k}'].questions[0].id)">${n}</button>`).join('');
+  $('bankChips').innerHTML = qs.map(x => `<button class="${x.id === id ? 'on' : ''}" onclick="pickBank('${x.id}', true)">${+x.id.split('-')[1]}</button>`).join('');
+  const box = $('bankChips'), on = box.querySelector('.on');
+  if (on && box.scrollHeight > box.clientHeight) box.scrollTop = on.offsetTop - box.offsetTop - box.clientHeight / 2;
+  const picks = [0, 0, 0, 0]; let n = 0, ok = 0;
+  for (const r of ROUNDS) r.q.forEach((x, i) => { if (x === id) { n++; ok += r.a[i]; if (r.p[i] >= 0 && r.p[i] < 4) picks[r.p[i]]++; } });
+  const range = UI.range === 'all' ? '到目前為止' : RANGES.find(r => r[0] === UI.range)[1];
+  $('bankDetail').innerHTML = `<div class="bank-head"><button class="btn ghost" ${idx === 0 ? 'disabled style="opacity:.4"' : ''} onclick="stepBank(-1)">← 上一題</button><b>${esc(id)}</b><button class="btn ghost" ${idx === qs.length - 1 ? 'disabled style="opacity:.4"' : ''} onclick="stepBank(1)">下一題 →</button></div>
+    <img class="bank-img" src="${esc(q.image)}" alt="${esc(id)}">
+    ${q.options.map((o, i) => `<div class="bank-opt ${i === q.correct ? 'ok' : ''}"><span>${i === q.correct ? '✓ ' : ''}${esc(o)}${i === q.correct ? '（正解）' : ''}</span><span>${n ? picks[i] + ' 人次' : ''}</span></div>`).join('')}
+    <div class="muted">${n ? `${range}：作答 ${n} 次，答錯 ${n - ok} 次，答對率 ${pct(ok / n)}` : `${range}還沒有人作答過這一題`}</div>`;
+}
 
 function downloadCSV() {
   const rows = [['題號', '難度', '作答次數', '答對次數', '答錯次數', '答對率', '選項A', 'A被選', '選項B', 'B被選', '選項C', 'C被選', '正解', '最多人選錯']];
@@ -366,6 +444,11 @@ async function clearAll() {
   } catch (e) { $('status').textContent = '刪除失敗：' + e.message; }
 }
 
+$('bankQ').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) searchBank(); });
+document.addEventListener('keydown', e => {   // 題庫：鍵盤左右鍵換題
+  if (UI.view !== 'bank' || /INPUT|SELECT/.test(e.target.tagName)) return;
+  if (e.key === 'ArrowLeft') stepBank(-1); else if (e.key === 'ArrowRight') stepBank(1);
+});
 buildSegs();
 init();
 </script>
