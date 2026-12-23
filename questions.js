@@ -36,7 +36,7 @@ const gameConfig = {
       { id: "入門-031", text: "請問這個官子棋型的價值是?", image: "images/入門-031.svg", options: ["A. 後手4目", "B. 後手5目", "C. 後手6目"], correct: 1 },
       { id: "入門-032", text: "請問這個官子棋型的價值是?", image: "images/入門-032.svg", options: ["A. 後手6目", "B. 後手7目", "C. 後手8目"], correct: 1 },
       { id: "入門-033", text: "請問這個官子棋型的價值是?", image: "images/入門-033.svg", options: ["A. 後手1目", "B. 後手1.5目", "C. 後手2目"], correct: 2 },
-      { id: "入門-034", text: "請問這個官子棋型的價值是?", image: "images/入門-034.svg", options: ["A. 後手8目", "B. 後手9目", "C. 後手10目"], correct: 1 },
+      { id: "入門-034", text: "請問這個官子棋型的價值是?", image: "images/入門-034.svg", options: ["A. 後手8目", "B. 後手9目", "C. 後手10目"], correct: 2 },
       { id: "入門-035", text: "請問這個官子棋型的價值是?", image: "images/入門-035.svg", options: ["A. 後手5目", "B. 後手6目", "C. 後手7目"], correct: 1 },
       { id: "入門-036", text: "請問這個官子棋型的價值是?", image: "images/入門-036.svg", options: ["A. 先手5目", "B. 先手6目", "C. 先手7目"], correct: 2 },
       { id: "入門-037", text: "請問這個官子棋型的價值是?", image: "images/入門-037.svg", options: ["A. 後手2目", "B. 後手4目", "C. 後手5目"], correct: 1 },

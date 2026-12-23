@@ -8,7 +8,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="questions.js?v=20261221"></script>
+<script src="questions.js?v=20261223"></script>
 <style>
 :root { --bg: #fff5f7; --card: #fff; --ink: #333; --ink2: #666; --ink3: #999; --line: #eee0e3; --accent: #d4a574; --accent-d: #a0703f; --bar: #c98f55; --bar-bg: #f3e9e0; }
 * { box-sizing: border-box; }
@@ -196,6 +196,13 @@ function rangeStart() {
   return d;
 }
 
+// 對錯用「當時選的選項」對照目前題庫的正解重算：題庫答案更正後，以前的紀錄也會跟著更正
+function regrade(x) {
+  const q = x.q || [], p = x.p || [], old = x.a || [];
+  const a = q.map((id, i) => QINFO[id] && p[i] != null ? (p[i] === QINFO[id].correct ? 1 : 0) : (old[i] || 0));
+  return { d: x.d, s: a.filter(v => v === 1).length, q, p, a, t: x.t ? x.t.toDate() : new Date() };
+}
+
 async function loadData() {
   $('status').textContent = '讀取中…';
   try {
@@ -203,7 +210,7 @@ async function loadData() {
     const start = rangeStart();
     if (start) ref = ref.where('t', '>=', start);
     const snap = await ref.orderBy('t').get();
-    ROUNDS = snap.docs.map(doc => { const x = doc.data(); return { d: x.d, s: x.s, q: x.q || [], p: x.p || [], a: x.a || [], t: x.t ? x.t.toDate() : new Date() }; });
+    ROUNDS = snap.docs.map(doc => regrade(doc.data()));
     $('status').textContent = `共 ${ROUNDS.length} 筆紀錄`;
     renderAll();
   } catch (e) {
